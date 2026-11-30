@@ -1,5 +1,17 @@
 # Audit Events
 
+## Identity provider configuration (DV-494)
+
+`audit.identityProvider.create` / `.modify` describe installation OIDC settings changes,
+`entity: "identityProvider"`, action `create` / `modify`. The actor is the authenticated user or
+service account. Creation has `before: null`; otherwise before/after contain `providerId`, `displayName`,
+`issuerUrl`, `clientId`, `hasClientSecret`, `scopes`, `enabled`, `autoCreateUsers`, `allowedEmailDomains`.
+DV-495 adds `groupsClaimName` (default `groups`), `autoCreateGroups` (default false) and
+`ssoSessionLifetimeHours` (default 24, 1–720); old snapshots without them remain valid.
+Extra fields are forbidden, including plaintext and encrypted client secrets. Enable/disable and
+secret replacement are modifications. The models `AuditIdentityProviderCreate` / `AuditIdentityProviderModify`
+are registered, plugin-subscribable, and not plugin-publishable. Additive contracts; no version bump.
+
 This page documents the canonical payload structure for audit RabbitMQ events published by all IRMy services.
 
 - [What audit events are](#what-audit-events-are)
@@ -60,6 +72,7 @@ This page documents the canonical payload structure for audit RabbitMQ events pu
   - [audit.silenceRule.create](#auditsilencerulecreate)
   - [audit.silenceRule.modify](#auditsilencerulemodify)
   - [audit.silenceRule.delete](#auditsilenceruledelete)
+  - [audit.silenceRule.reorder](#auditsilencerulereorder)
   - [audit.escalation.create](#auditescalationcreate)
   - [audit.escalation.modify](#auditescalationmodify)
   - [audit.escalation.delete](#auditescalationdelete)
@@ -76,6 +89,7 @@ This page documents the canonical payload structure for audit RabbitMQ events pu
   - [audit.incidentRule.create](#auditincidentrulecreate)
   - [audit.incidentRule.modify](#auditincidentrulemodify)
   - [audit.incidentRule.delete](#auditincidentruledelete)
+  - [audit.incidentRule.reorder](#auditincidentrulereorder)
 - [Connection Management events](#connection-management-events)
   - [Context envelopes](#context-envelopes)
   - [audit.connection.create](#auditconnectioncreate)
@@ -88,13 +102,13 @@ This page documents the canonical payload structure for audit RabbitMQ events pu
   - [Context envelopes](#context-envelopes)
   - [audit.plugin.install](#auditplugininstall)
   - [audit.plugin.uninstall](#auditpluginuninstall)
-  - [audit.plugin.enable](#auditpluginenable)
-  - [audit.plugin.disable](#auditplugindisable)
+  - [audit.integration.enable](#auditpluginenable)
+  - [audit.integration.disable](#auditplugindisable)
   - [audit.plugin.update](#auditpluginupdate)
-  - [audit.pluginConfig.modify](#auditpluginconfigmodify)
-  - [audit.pluginRule.create](#auditpluginrulecreate)
-  - [audit.pluginRule.modify](#auditpluginrulemodify)
-  - [audit.pluginRule.delete](#auditpluginruledelete)
+  - [audit.integration.configModify](#auditpluginconfigmodify)
+  - [audit.integrationRule.create](#auditpluginrulecreate)
+  - [audit.integrationRule.modify](#auditpluginrulemodify)
+  - [audit.integrationRule.delete](#auditpluginruledelete)
 - [Quick reference](#quick-reference)
   - [User Management](#user-management)
   - [Application Management](#application-management)
@@ -370,7 +384,7 @@ An Identity Provider configured in the platform (SAML 2.0 or OIDC) acting on beh
 }
 ```
 
-`condition` is the full condition tree (`SimpleCondition` / `ComplexCondition`) as stored in the database. The scope of the rule (Service / App / App+Env) is indicated by which context envelopes are present in the payload. `enabled` reflects whether the rule is currently active. `order` is the rule's position in the per-scope evaluation order (starts from 1).
+`condition` uses the **shared condition language** of all rules (`irmy_events.conditions.Condition`): a group `{ "type": "group", "op": "and" | "or", "children": [...] }` or a leaf `{ "type": "condition", "field": "alert.priority", "key": null, "operator": "gte", "value": 3, "caseSensitive": true }` — every leaf key is always present (`key` picks a tag or custom field, `null` otherwise). It is the condition as stored. The scope of the rule (Service / App / App+Env) is indicated by which context envelopes are present in the payload. `enabled` reflects whether the rule is currently active. `order` is the rule's position in the per-scope evaluation order (starts from 1).
 
 ### `escalation`
 
@@ -490,28 +504,27 @@ Each entry has either a `user` or a `group` set; the other field is `null`. `acl
       }
     }
   ],
-  "createdAt": "ISO 8601"
+  "createdAt": "ISO 8601",
+  "order": 0
 }
 ```
 
 A rule defines when an incident should be auto-created in response to alert-driven events. Key fields:
 
-- `condition` — a **synthesised** condition tree (`SimpleCondition` / `ComplexCondition`, same JSON shape as silence rules) that combines the rule's matching inputs into a single auditable expression. It is built as an `and` of:
-  - a priority node — `{ "type": "simple", "field": "priority", "operator": "less_or_equal", "value": <minimalAlertPriority> }`;
-  - the rule's optional application tag condition, with each field prefixed `application.tags.` ;
-  - the rule's optional service tag condition, with each field prefixed `service.tags.` .When only the priority node is present, `condition` is that single simple node rather than an `and` wrapper. The rule fires when this condition evaluates to true against the incoming event payload (e.g. `application.state.alerted`). For example, "priority ≤ 2 AND `application.tags.tier == critical`" is synthesised as:
+- `condition` — the rule's stored condition in the shared condition language (see `silenceRule`), checked against the `application.state.*` event that may open an incident; `null` = every alert of the rule's scope. Fields: `alert.subject`, `alert.description`, `alert.priority`, `alert.labels`, `alert.customFields`, `application.tags`, `service.tags`, `environment.name`. Since 4.0.0 there is no separate priority threshold — "priority ≤ 2 AND tier = critical" is:
 ```
 {
-  "type": "complex",
-  "operator": "and",
+  "type": "group",
+  "op": "and",
   "children": [
-    { "type": "simple", "field": "priority", "operator": "less_or_equal", "value": 2 },
-    { "type": "simple", "field": "application.tags.tier", "operator": "eq", "value": "critical" }
+    { "type": "condition", "field": "alert.priority", "key": null, "operator": "lte", "value": 2, "caseSensitive": true },
+    { "type": "condition", "field": "application.tags", "key": "tier", "operator": "eq", "value": "critical", "caseSensitive": true }
   ]
 }
 ```
 - `incidentSeverity` — the severity assigned to the incident created by this rule.
 - `enabled` — whether the rule is active. Flipping this flag is captured as `audit.incidentRule.modify`.
+- `order` — the rule's 0-based position among the rules of the same scope. Within a scope the rules are checked in this order and the first that matches opens the incident; a change of order is `audit.incidentRule.reorder`, not `modify`.
 - `roleAssignments` — initial incident roles to be assigned when the rule fires:
   - `roleLabel` is a free-form label drawn from a dynamic dictionary; new labels are added implicitly when first used and are not subject to audit.
   - `assigneeType` selects how the assignee is resolved when the incident is created:
@@ -635,9 +648,15 @@ The plugin's **global** config (per-scope service/app/app_env config was retired
 {
   "id": "UUID",
   "owner": "global | service | user",
+  "ownerUser": { "id": "UUID", "firstName": "string", "lastName": "string", "email": "string" } | null,
   "eventDomain": "string",
   "events": ["string, or the literal \"--all--\" sentinel"],
-  "conditionTree": {"...": "nested AND/OR condition tree, opaque to the library"},
+  "condition": {"...": "shared condition language (see silenceRule)"} | null,
+  "entityScope": {
+    "service": { "id": "UUID", "name": "string" } | null,
+    "application": { "id": "UUID", "name": "string" } | null,
+    "environment": { "id": "UUID", "name": "string" } | null
+  } | null,
   "reactionBlocks": [
     {
       "pluginId": "UUID",
@@ -651,7 +670,9 @@ The plugin's **global** config (per-scope service/app/app_env config was retired
 }
 ```
 
-A user-configured rule: an event (or several, or `--all--` within one domain) plus an optional condition tree, driving an ordered sequence of plugin capability calls (`reactionBlocks`) when it matches. A rule can span **multiple different plugins** — that's why there's no single top-level plugin reference the way `pluginConfig` has one; each block carries its own `pluginId`/`pluginName`. `fields` is safe to record in full: unlike plugin config, a capability's declared fields can never include a secret. The `service` the rule belongs to (present iff `owner: "service"`) is carried as a context envelope on the event — see below. No envelope is carried for `owner: "user"`: only the owning user may ever create, modify, or delete their own rule, so the event's `actorContext` already identifies them unambiguously; nobody, not even a global admin, can act on their behalf.
+A user-configured rule: an event (or several, or `--all--` within one domain) plus an optional condition (shared condition language, see `silenceRule`; `null` = every event), driving an ordered sequence of plugin capability calls (`reactionBlocks`) when it matches. A rule can span **multiple different plugins** — that's why there's no single top-level plugin reference the way `pluginConfig` has one; each block carries its own `pluginId`/`pluginName`. `fields` is safe to record in full: unlike plugin config, a capability's declared fields can never include a secret. The `service` the rule belongs to (present iff `owner: "service"`) is carried as a context envelope on the event — see below. For `owner: "user"` the owning user is `ownerUser` (otherwise `null`). Only the owning user may create, modify, or delete their own rule — nobody, not even a global admin, can act on their behalf — so normally `ownerUser` is also the actor. The exception is the platform itself: when the owner is deleted, plugin_management deletes their personal rules with `actorType: "system"` (`actorContext.reason: "userDeleted"`), and `ownerUser` is the only place that says whose rules they were.
+
+`entityScope` is the rule's "Applies to": at most one service, application and environment, each with its name at publication time; `null` means the rule applies everywhere. When the target of the scope is deleted, plugin_management deletes the rule (it can never match again) with `actorType: "system"` and `actorContext.reason` `serviceDeleted` / `applicationDeleted` / `environmentDeleted`; the snapshot keeps the deleted target's last name. These system deletions use the `tracingId` of the triggering `audit.*.delete` message, so they can be correlated with it.
 
 * * *
 
@@ -1054,7 +1075,14 @@ Published when a role is removed.
 
 Published when a group is created.
 
-**Allowed actors:** `user`, `serviceAccount`.
+**Allowed actors:** `user`, `serviceAccount`, `idp` (the base model also retains `system`).
+
+An IdP auto-created group uses `actorType: "idp"` and
+`actorContext: { "id": "<provider UUID>", "name": "Company SSO", "protocol": "oidc" }`.
+It has no ACL; `after.members` is empty because creation precedes synchronization.
+Membership reconciliation emits `audit.user.modify` with the same actor, complete before/after
+user snapshots and the resulting IRMy groups. Unchanged memberships emit no modify event.
+This is an additive contract extension with no version bump.
 
 ```
 {
@@ -1646,11 +1674,11 @@ Published when a silence rule is created. The scope of the rule (Service / Appli
     "name": "Suppress noisy disk-usage alerts overnight",
     "action": "skipNotification",
     "condition": {
-      "type": "complex",
-      "operator": "and",
+      "type": "group",
+      "op": "and",
       "children": [
-        { "type": "simple", "field": "tags", "operator": "contains", "value": "disk" },
-        { "type": "simple", "field": "priority", "operator": "greater_or_equal", "value": 3 }
+        { "type": "condition", "field": "alert.labels", "key": null, "operator": "oneOf", "value": ["disk"], "caseSensitive": true },
+        { "type": "condition", "field": "alert.priority", "key": null, "operator": "gte", "value": 3, "caseSensitive": true }
       ]
     }
   },
@@ -1731,6 +1759,41 @@ Published when a silence rule is removed.
   "after": null,
 
   "occurredAt": "2026-05-20T15:00:00Z"
+}
+```
+
+* * *
+
+### `audit.silenceRule.reorder`
+
+Published when the order of the silence rules of one scope changes — once per change, whether
+one rule moved or the whole scope was put in a new order. The rules themselves did not change,
+so no `audit.silenceRule.modify` is published for them. `before` and `after` list every rule of
+the scope in evaluation order. The scope is given by the context envelopes, as for the other
+`silenceRule` events.
+
+**Allowed actors:** `user`, `serviceAccount`.
+
+```
+{
+  "actorType": "user",
+  "actorContext": { "...": "user actor envelope" },
+
+  "entity": "silenceRule",
+  "action": "reorder",
+
+  "service": { "...": "service snapshot" },
+
+  "before": [
+    { "id": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Drop test alerts" },
+    { "id": "aaaaaaaa-0000-0000-0000-000000000002", "name": "Quiet nights" }
+  ],
+  "after": [
+    { "id": "aaaaaaaa-0000-0000-0000-000000000002", "name": "Quiet nights" },
+    { "id": "aaaaaaaa-0000-0000-0000-000000000001", "name": "Drop test alerts" }
+  ],
+
+  "occurredAt": "2026-10-25T09:00:00Z"
 }
 ```
 
@@ -2216,11 +2279,11 @@ Published when an incident rule is created.
     "id": "iiii1111-2222-3333-4444-555555555555",
     "name": "Auto-create incident for critical billing alerts",
     "condition": {
-      "type": "complex",
-      "operator": "and",
+      "type": "group",
+      "op": "and",
       "children": [
-        { "type": "simple", "field": "priority", "operator": "less_or_equal", "value": 2 },
-        { "type": "simple", "field": "application.tags.tier", "operator": "eq", "value": "critical" }
+        { "type": "condition", "field": "alert.priority", "key": null, "operator": "lte", "value": 2, "caseSensitive": true },
+        { "type": "condition", "field": "application.tags", "key": "tier", "operator": "eq", "value": "critical", "caseSensitive": true }
       ]
     },
     "incidentSeverity": "high",
@@ -2334,6 +2397,40 @@ Published when an incident rule is removed.
   "after": null,
 
   "occurredAt": "2026-05-20T20:00:00Z"
+}
+```
+
+### `audit.incidentRule.reorder`
+
+Published when the order of the incident rules of one scope changes — once per change, whether
+one rule moved or the whole scope was put in a new order. The rules themselves did
+not change, so no `audit.incidentRule.modify` is published for them. `before` and `after` list
+every rule of the scope in evaluation order. The scope is given by the context envelopes, as for
+the other `incidentRule` events.
+
+**Allowed actors:** `user`, `serviceAccount`.
+
+```
+{
+  "actorType": "user",
+  "actorContext": { "...": "user actor envelope" },
+
+  "entity": "incidentRule",
+  "action": "reorder",
+
+  "service": { "...": "service snapshot" },
+  "application": { "...": "application snapshot" },
+
+  "before": [
+    { "id": "aaaaaaaa-0000-0000-0000-000000000001", "name": "P1 alerts" },
+    { "id": "aaaaaaaa-0000-0000-0000-000000000002", "name": "Security alerts" }
+  ],
+  "after": [
+    { "id": "aaaaaaaa-0000-0000-0000-000000000002", "name": "Security alerts" },
+    { "id": "aaaaaaaa-0000-0000-0000-000000000001", "name": "P1 alerts" }
+  ],
+
+  "occurredAt": "2026-11-09T09:00:00Z"
 }
 ```
 
@@ -2634,7 +2731,7 @@ Published when a plugin is uninstalled and removed. System plugins cannot be uni
 }
 ```
 
-### `audit.plugin.enable`
+### `audit.integration.enable`
 
 Published when a plugin is enabled.
 
@@ -2671,9 +2768,9 @@ Published when a plugin is enabled.
 }
 ```
 
-### `audit.plugin.disable`
+### `audit.integration.disable`
 
-Published when a plugin is disabled. Same shape as `audit.plugin.enable` with `enabled` flipping from `true` to `false`.
+Published when a plugin is disabled. Same shape as `audit.integration.enable` with `enabled` flipping from `true` to `false`.
 
 **Allowed actors:** `user`, `serviceAccount`.
 
@@ -2714,7 +2811,7 @@ Published when a plugin is updated in place to a new version (same plugin `id` �
 }
 ```
 
-### `audit.pluginConfig.modify`
+### `audit.integration.configModify`
 
 Published when a plugin's config is changed at any scope. `scope` is one of `global` / `service` / `app` / `app_env`; the matching context envelopes are present per the table above. Secret fields are redacted in `before` / `after`.
 
@@ -2755,7 +2852,7 @@ Published when a plugin's config is changed at any scope. `scope` is one of `glo
 }
 ```
 
-### `audit.pluginRule.create`
+### `audit.integrationRule.create`
 
 Published when a user-configured rule is created. `service` is present iff `owner: "service"` — omitted entirely for `owner: "global"` and `owner: "user"`.
 
@@ -2777,10 +2874,10 @@ Published when a user-configured rule is created. `service` is present iff `owne
     "owner": "service",
     "eventDomain": "incident",
     "events": ["incident.created"],
-    "conditionTree": {
-      "type": "group", "op": "AND",
+    "condition": {
+      "type": "group", "op": "and",
       "children": [
-        {"type": "condition", "field": "incident.severity", "operator": "=", "value": "critical"}
+        {"type": "condition", "field": "incident.severity", "key": null, "operator": "eq", "value": "critical", "caseSensitive": true}
       ]
     },
     "reactionBlocks": [
@@ -2809,7 +2906,7 @@ Published when a user-configured rule is created. `service` is present iff `owne
 
 Note `stepOrder: 1` on **both** blocks here — order is per-plugin (each plugin's own sub-sequence), not a single global ordering across the whole rule. Slack and Jira run independently and in parallel; a rule with two Slack blocks would have `stepOrder: 1` and `stepOrder: 2` on those two, run in sequence.
 
-### `audit.pluginRule.modify`
+### `audit.integrationRule.modify`
 
 Published when a rule's events, condition, or reaction blocks change. Always a **full** before/after snapshot of the whole rule, same convention as everywhere else in this domain — not a diff.
 
@@ -2832,7 +2929,7 @@ Published when a rule's events, condition, or reaction blocks change. Always a *
 }
 ```
 
-### `audit.pluginRule.delete`
+### `audit.integrationRule.delete`
 
 Published when a rule is removed.
 
@@ -2871,7 +2968,7 @@ Published when a rule is removed.
 | `audit.role.create` | user, serviceAccount |
 | `audit.role.modify` | user, serviceAccount |
 | `audit.role.delete` | user, serviceAccount |
-| `audit.group.create` | user, serviceAccount |
+| `audit.group.create` | user, serviceAccount, idp |
 | `audit.group.modify` | user, serviceAccount |
 | `audit.group.membersModify` | user, serviceAccount |
 | `audit.group.delete` | user, serviceAccount |
@@ -2929,10 +3026,10 @@ Published when a rule is removed.
 | --- | --- |
 | `audit.plugin.install` | user, serviceAccount |
 | `audit.plugin.uninstall` | user, serviceAccount |
-| `audit.plugin.enable` | user, serviceAccount |
-| `audit.plugin.disable` | user, serviceAccount |
+| `audit.integration.enable` | user, serviceAccount |
+| `audit.integration.disable` | user, serviceAccount |
 | `audit.plugin.update` | user, serviceAccount |
-| `audit.pluginConfig.modify` | user, serviceAccount |
-| `audit.pluginRule.create` | user, serviceAccount |
-| `audit.pluginRule.modify` | user, serviceAccount |
-| `audit.pluginRule.delete` | user, serviceAccount |
+| `audit.integration.configModify` | user, serviceAccount |
+| `audit.integrationRule.create` | user, serviceAccount |
+| `audit.integrationRule.modify` | user, serviceAccount |
+| `audit.integrationRule.delete` | user, serviceAccount |

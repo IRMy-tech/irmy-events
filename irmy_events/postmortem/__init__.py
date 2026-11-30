@@ -1,8 +1,4 @@
 from .snapshots import PostmortemSnapshot, ReviewedByUser
-from .commands import (
-    PostmortemCommandCreateDraft,
-    PostmortemCommandChangeState,
-)
 from .events import (
     PostmortemDraftCreated,
     PostmortemDraftDeleted,
@@ -16,8 +12,6 @@ from .events import (
 __all__ = [
     "PostmortemSnapshot",
     "ReviewedByUser",
-    "PostmortemCommandCreateDraft",
-    "PostmortemCommandChangeState",
     "PostmortemDraftCreated",
     "PostmortemDraftDeleted",
     "PostmortemDraftUpdated",

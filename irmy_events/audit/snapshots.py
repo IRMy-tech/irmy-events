@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 from pydantic import BaseModel
 from ..shared.refs import UserRef, NamedRef
+from ..incident.snapshots import IncidentTypeRef
+from ..conditions import Condition
 
 
 # ---------------------------------------------------------------------------
@@ -123,7 +125,7 @@ class AuditSilenceRuleSnapshot(BaseModel):
     id: str
     name: str
     action: Literal["skipNotification", "drop"]
-    condition: dict[str, Any]
+    condition: Condition
     enabled: bool
     order: int
 
@@ -152,11 +154,14 @@ class AuditIncidentRoleAssignment(BaseModel):
 class AuditIncidentRuleSnapshot(BaseModel):
     id: str
     name: str
-    condition: dict[str, Any]
+    condition: Optional[Condition] = None  # null: every alert of the rule's scope
     incidentSeverity: Literal["critical", "high", "medium", "low"]
     enabled: bool
     roleAssignments: list[AuditIncidentRoleAssignment]
     createdAt: datetime
+    incidentType: Optional[IncidentTypeRef] = None  # type of the incidents the rule opens
+    # 0-based position among the rules of the same scope (evaluated in this order)
+    order: int
 
 
 # ---------------------------------------------------------------------------
@@ -224,18 +229,38 @@ class AuditPluginRef(BaseModel):
 
 
 class AuditPluginSnapshot(BaseModel):
-    """Full plugin state for install / uninstall / enable / disable before-after."""
+    """Installed package metadata for install, update and uninstall."""
 
     id: str
     name: str
     version: str
     displayName: str
-    enabled: bool
     isSystem: bool
     license: Optional[str] = None
 
 
-class AuditPluginConfigFieldSnapshot(BaseModel):
+class AuditIntegrationRef(BaseModel):
+    id: str
+    name: str
+
+
+class AuditIntegrationSnapshot(AuditIntegrationRef):
+    """An integration's metadata, enabled state and settings. ``settings`` holds how the
+    platform runs it (``logLevel``, ``logMaxEntries``, ``logRetentionHours``,
+    ``memoryLimitMb``, …) as a plain object, so a setting added by plugin_management is
+    recorded without a new release of this package; it never holds secrets."""
+
+    plugin: AuditPluginRef
+    enabled: bool
+    description: Optional[str] = None
+    settings: dict[str, Any]
+
+
+class AuditPluginDefaultsSnapshot(BaseModel):
+    integration: Optional[AuditIntegrationRef] = None
+
+
+class AuditIntegrationConfigFieldSnapshot(BaseModel):
     """One config field's audited state. Secret values are never recorded — only
     whether one is set (``isSet``); ``value`` stays null for secrets."""
 
@@ -246,37 +271,49 @@ class AuditPluginConfigFieldSnapshot(BaseModel):
     value: Optional[Any] = None
 
 
-class AuditPluginConfigSnapshot(BaseModel):
-    """A plugin's config at one scope, secrets redacted. The scope and its
-    service/application/environment context live on the event."""
+class AuditIntegrationConfigSnapshot(BaseModel):
+    """An integration's configuration, with secret values redacted."""
 
-    fields: list[AuditPluginConfigFieldSnapshot]
+    fields: list[AuditIntegrationConfigFieldSnapshot]
 
 
-class AuditPluginRuleBlockSnapshot(BaseModel):
-    """One reaction block within a rule's per-plugin ordered sequence.
+class AuditIntegrationRuleBlockSnapshot(BaseModel):
+    """One reaction block within a rule's per-integration ordered sequence.
     ``fields`` is safe to record in full -- a capability's config schema can
     never declare a secret field, unlike plugin config (see
-    AuditPluginConfigFieldSnapshot)."""
+    AuditIntegrationConfigFieldSnapshot)."""
 
-    pluginId: str
-    pluginName: str
+    integrationId: str
+    integrationName: str
     stepOrder: int
     capability: str
     stopOnError: bool
     fields: dict[str, Any]
 
 
-class AuditPluginRuleSnapshot(BaseModel):
+class AuditIntegrationRuleEntityScope(BaseModel):
+    """A rule's "Applies to": at most one service, application and environment,
+    each as ``{id, name}``. The name is the one at the moment of publication --
+    for a rule deleted because its target was deleted, the target's last name."""
+
+    service: Optional[NamedRef] = None
+    application: Optional[NamedRef] = None
+    environment: Optional[NamedRef] = None
+
+
+class AuditIntegrationRuleSnapshot(BaseModel):
     """A rule's own fields. ``owner`` and (iff ``owner == "service"``) the
     service it belongs to are carried on the event, not here -- see
-    AuditPluginRuleCreate/Modify/Delete. No separate envelope for
-    ``owner == "user"``: only the owning user may ever create/modify/delete
-    their own rule, so the event's ``actorContext`` already identifies them."""
+    AuditIntegrationRuleCreate/Modify/Delete. ``ownerUser`` is set iff
+    ``owner == "user"``: usually the actor too, but not when the platform
+    deletes the rule itself (``actorType: system``, e.g. its owner was deleted).
+    ``entityScope`` is ``null`` for a rule that applies to everything."""
 
     id: str
     owner: Literal["global", "service", "user"]
+    ownerUser: Optional[UserRef] = None
     eventDomain: str
     events: list[str]  # routing keys, or the literal "--all--" sentinel
-    conditionTree: dict[str, Any]
-    reactionBlocks: list[AuditPluginRuleBlockSnapshot]
+    condition: Optional[Condition] = None  # null: every event of the rule
+    entityScope: Optional[AuditIntegrationRuleEntityScope] = None
+    reactionBlocks: list[AuditIntegrationRuleBlockSnapshot]

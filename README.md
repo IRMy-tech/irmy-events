@@ -20,8 +20,9 @@ Requires Python 3.12+ and `pydantic` 2.11. The import package is `irmy_events`.
 
 ```
 irmy_events/
-├── routing_keys.py          # RoutingKeys — all 112 routing key constants
+├── routing_keys.py          # RoutingKeys — every routing key constant
 ├── conditions.py            # ConditionTree = dict[str, Any]
+├── validation.py            # validate_outgoing() — producer-side check before publishing
 │
 ├── shared/
 │   ├── refs.py              # UserRef, NamedRef
@@ -47,12 +48,11 @@ irmy_events/
 │
 ├── incident/
 │   ├── snapshots.py         # IncidentSnapshot, ActionItemSnapshot
-│   ├── commands.py          # IncidentCommand* (9 commands, incl. action items)
+│   ├── commands.py          # IncidentCommand* (11 commands, incl. createFromAlert and action items)
 │   └── events.py            # IncidentCreated, IncidentState*, IncidentActionItemCreated/Done, …
 │
 ├── postmortem/
 │   ├── snapshots.py         # PostmortemSnapshot, PostmortemCompletedSnapshot
-│   ├── commands.py          # PostmortemCommand* (2 commands: createDraft, changeState)
 │   └── events.py            # PostmortemDraft*, PostmortemState*
 │
 ├── audit/
@@ -62,7 +62,7 @@ irmy_events/
 │   ├── application_management.py  # AuditApplication*, AuditSilenceRule*, …
 │   ├── incident_management.py     # AuditIncidentRule*
 │   ├── connection_management.py   # AuditConnection*, AuditConnectionTemplate*
-│   └── plugin_management.py       # AuditPlugin*, AuditPluginConfig*, AuditPluginRule*
+│   └── plugin_management.py       # AuditPlugin*, AuditIntegrationConfig*, AuditIntegrationRule*
 │
 └── security/
     ├── base.py              # SecurityEventBase, SecurityPrincipal, SecurityRequestContext
@@ -133,6 +133,20 @@ channel.basic_publish(
     body=event.model_dump_json(),
 )
 ```
+
+### Validating before publishing
+
+```python
+from irmy_events import RoutingKeys, validate_outgoing
+
+# Raises OutgoingEventError if the key is unknown, the event is not the key's
+# payload_model, or the serialized body does not validate back into it.
+body = validate_outgoing(RoutingKeys.ALERT_STATE_OPEN, event)
+await producer.publish(body, routing_key=RoutingKeys.ALERT_STATE_OPEN)
+```
+
+Call it while the producing unit of work can still fail (before the DB commit), so an
+event consumers would reject fails the operation instead of being dropped downstream.
 
 ---
 
@@ -288,7 +302,7 @@ request = SchedulerRequestCreate(
 
 ## Condition trees
 
-`silenceRule.condition` and `incidentRule.condition` are kept as `dict[str, Any]` (`ConditionTree`). The recursive `SimpleCondition` / `ComplexCondition` structure is defined by the platform and evaluated at runtime; this library does not validate it further.
+`silenceRule.condition`, `incidentRule.condition` and `pluginRule.condition` are typed `Condition` from `irmy_events.conditions` — the one condition language of all rules (groups `and` / `or`, leaves `{type, field, key, operator, value, caseSensitive}`). `validate_condition(condition, catalog)` checks a condition against a service's field catalog (`ConditionField`s) and `evaluate_condition(condition, resolve)` runs it.
 
 ```python
 from irmy_events import ConditionTree
@@ -316,6 +330,7 @@ RoutingKeys.ALERT_COMMAND_ACKNOWLEDGE      # "alert.command.acknowledge"
 RoutingKeys.ALERT_COMMAND_CLOSE            # "alert.command.close"
 RoutingKeys.ALERT_COMMAND_ADD_NOTE         # "alert.command.addNote"
 RoutingKeys.ALERT_COMMAND_REASSIGN         # "alert.command.reassign"
+RoutingKeys.ALERT_REQUEST_RECEIVE          # "alert.request.receive"
 RoutingKeys.ALERT_REQUEST_PROCESS          # "alert.request.process"
 
 # Alert events (outgoing from application_management)
@@ -338,8 +353,10 @@ RoutingKeys.SCHEDULER_REQUEST              # "scheduler.request"
 
 # Incident commands (incoming to incident_management)
 RoutingKeys.INCIDENT_COMMAND_CREATE
+RoutingKeys.INCIDENT_COMMAND_CREATE_FROM_ALERT
 RoutingKeys.INCIDENT_COMMAND_UPDATE
 RoutingKeys.INCIDENT_COMMAND_CHANGE_SEVERITY
+RoutingKeys.INCIDENT_COMMAND_CHANGE_TYPE
 RoutingKeys.INCIDENT_COMMAND_CHANGE_STATE
 RoutingKeys.INCIDENT_COMMAND_ASSIGN_ROLE
 RoutingKeys.INCIDENT_COMMAND_ADD_PARTICIPANT
@@ -347,9 +364,7 @@ RoutingKeys.INCIDENT_COMMAND_ADD_COMMENT
 RoutingKeys.INCIDENT_COMMAND_ADD_ACTION_ITEM
 RoutingKeys.INCIDENT_COMMAND_COMPLETE_ACTION_ITEM
 
-# Postmortem commands
-RoutingKeys.POSTMORTEM_COMMAND_CREATE_DRAFT
-RoutingKeys.POSTMORTEM_COMMAND_CHANGE_STATE
+# Postmortems are platform-only: there are no postmortem commands for plugins.
 
 # Incident events (outgoing from incident_management)
 RoutingKeys.INCIDENT_CREATED
@@ -362,6 +377,9 @@ RoutingKeys.INCIDENT_STATE_CLOSED
 RoutingKeys.INCIDENT_STATE_REOPENED
 RoutingKeys.INCIDENT_SEVERITY_ESCALATED
 RoutingKeys.INCIDENT_SEVERITY_DEESCALATED
+RoutingKeys.INCIDENT_TYPE_ASSIGNED
+RoutingKeys.INCIDENT_TYPE_CHANGED
+RoutingKeys.INCIDENT_TYPE_CLEARED
 RoutingKeys.INCIDENT_ROLE_ASSIGNED
 RoutingKeys.INCIDENT_PARTICIPANT_ADDED
 RoutingKeys.INCIDENT_COMMENT_ADDED
@@ -429,13 +447,13 @@ RoutingKeys.AUDIT_CONNECTION_TEMPLATE_DELETE
 # Audit events — plugin_management
 RoutingKeys.AUDIT_PLUGIN_INSTALL
 RoutingKeys.AUDIT_PLUGIN_UNINSTALL
-RoutingKeys.AUDIT_PLUGIN_ENABLE
-RoutingKeys.AUDIT_PLUGIN_DISABLE
+RoutingKeys.AUDIT_INTEGRATION_ENABLE
+RoutingKeys.AUDIT_INTEGRATION_DISABLE
 RoutingKeys.AUDIT_PLUGIN_UPDATE
-RoutingKeys.AUDIT_PLUGIN_CONFIG_MODIFY
-RoutingKeys.AUDIT_PLUGIN_RULE_CREATE
-RoutingKeys.AUDIT_PLUGIN_RULE_MODIFY
-RoutingKeys.AUDIT_PLUGIN_RULE_DELETE
+RoutingKeys.AUDIT_INTEGRATION_CONFIG_MODIFY
+RoutingKeys.AUDIT_INTEGRATION_RULE_CREATE
+RoutingKeys.AUDIT_INTEGRATION_RULE_MODIFY
+RoutingKeys.AUDIT_INTEGRATION_RULE_DELETE
 
 # Security events — usermanagement
 RoutingKeys.SECURITY_LOGIN_SUCCESS                     # "security.login.success"

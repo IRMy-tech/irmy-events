@@ -1,4 +1,8 @@
 from typing import Literal
+
+from pydantic import BaseModel
+
+from ..shared.refs import UserRef
 from .base import AuditEventBase
 from .snapshots import (
     AuditUserSnapshot,
@@ -65,6 +69,9 @@ class AuditRoleDelete(AuditEventBase):
 
 
 class AuditGroupCreate(AuditEventBase):
+    """A local admin or an IdP provisioned an IRMy group; idp carries IdpActorContext."""
+
+    actorType: Literal["user", "serviceAccount", "system", "idp"]
     entity: Literal["group"]
     action: Literal["create"]
     before: None
@@ -90,3 +97,20 @@ class AuditGroupDelete(AuditEventBase):
     action: Literal["delete"]
     before: AuditGroupSnapshot
     after: None
+
+
+class AuditOrganizationOwnerSnapshot(BaseModel):
+    """Who owns the organization: the one user who cannot be blocked or deleted.
+    ``id`` is the organization's."""
+
+    id: str
+    owner: UserRef
+
+
+class AuditOrganizationOwnerChange(AuditEventBase):
+    """The organization's owner was handed over to another user (by the owner)."""
+
+    entity: Literal["organization"]
+    action: Literal["ownerChange"]
+    before: AuditOrganizationOwnerSnapshot
+    after: AuditOrganizationOwnerSnapshot

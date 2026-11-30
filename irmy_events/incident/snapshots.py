@@ -4,6 +4,13 @@ from pydantic import BaseModel
 from ..shared.refs import UserRef
 
 
+class IncidentTypeRef(BaseModel):
+    """An incident type (`Outage`, `Security`, ...) by id and name."""
+
+    id: str
+    name: str
+
+
 class IncidentSnapshot(BaseModel):
     """Canonical incident snapshot attached to every incident event.
 
@@ -19,6 +26,9 @@ class IncidentSnapshot(BaseModel):
     incidentRoles: dict[str, UserRef]
     participants: list[UserRef]
     createdAt: datetime
+    causedByAlertId: Optional[str] = None  # alert chain (parent alert) the incident was created from
+    number: Optional[int] = None            # sequence number, shown as #42 (optional for older producers)
+    type: Optional[IncidentTypeRef] = None  # null when the incident has no type
 
 
 class ActionItemSnapshot(BaseModel):

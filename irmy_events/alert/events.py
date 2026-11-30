@@ -10,6 +10,7 @@ from .snapshots import (
     AlertUpdateSnapshot,
     AlertAssigneeSnapshot,
     AlertNoteSnapshot,
+    AlertDeleteSnapshot,
 )
 
 
@@ -82,6 +83,19 @@ class AlertNoteAdd(EventBase):
     actorContext: ActorContext
     alert: AlertNoteSnapshot
     note: NoteRecord
+    application: ApplicationSnapshot
+    service: ServiceSnapshot
+    environment: EnvironmentSnapshot
+
+
+class AlertDeleted(EventBase):
+    """alert.deleted — an alert and its whole deduplication chain (every version and its
+    notes) were deleted. If the alert was still open, application.state.* events for the
+    lower alert level follow, as for a close; its pending escalations are cancelled."""
+
+    actorType: Literal["user", "serviceAccount"]
+    actorContext: ActorContext
+    alert: AlertDeleteSnapshot
     application: ApplicationSnapshot
     service: ServiceSnapshot
     environment: EnvironmentSnapshot

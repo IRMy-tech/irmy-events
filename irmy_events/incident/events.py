@@ -5,12 +5,14 @@ from ..shared.actors import EventBase, ActorContext
 from ..shared.refs import UserRef
 from ..application.snapshots import ApplicationSnapshot, ServiceSnapshot, EnvironmentSnapshot
 from ..alert.snapshots import AlertOpenSnapshot
-from .snapshots import IncidentSnapshot, ActionItemSnapshot
+from .snapshots import IncidentSnapshot, IncidentTypeRef, ActionItemSnapshot
 
 
 class IncidentCreated(EventBase):
     """incident.created — new incident created.
-    causedByAlert is non-null only when actorType=rule."""
+    causedByAlert is non-null when the incident was created from an alert:
+    automatically by an incident rule (actorType=rule) or manually from an open
+    alert (user / serviceAccount / plugin)."""
 
     actorType: Literal["user", "serviceAccount", "plugin", "rule"]
     actorContext: ActorContext
@@ -74,20 +76,24 @@ class IncidentStateConfirmed(_IncidentStateTransition):
 
 
 class IncidentStateResolved(_IncidentStateTransition):
-    """incident.state.resolved — plugins cannot transition to resolved."""
+    """incident.state.resolved — confirmed incident resolved; a postmortem is due next."""
 
-    actorType: Literal["user", "serviceAccount"]
+    actorType: Literal["user", "serviceAccount", "plugin"]
     actorContext: ActorContext
     previousState: Literal["confirmed"]
     newState: Literal["resolved"]
 
 
 class IncidentStateClosed(_IncidentStateTransition):
-    """incident.state.closed — manual fast-close or automatic close after postmortem."""
+    """incident.state.closed — either a manual close of an investigating incident
+    (false positive / duplicate; user, serviceAccount or plugin, closeReason set
+    by the actor), or the automatic close of a resolved incident when its
+    postmortem is completed (actorType=system). A confirmed incident can never
+    be closed directly — it must be resolved and go through a postmortem."""
 
-    actorType: Literal["user", "serviceAccount", "system"]
+    actorType: Literal["user", "serviceAccount", "plugin", "system"]
     actorContext: ActorContext
-    previousState: Literal["investigating", "confirmed", "resolved"]
+    previousState: Literal["investigating", "resolved"]
     newState: Literal["closed"]
     closeReason: str
 
@@ -123,6 +129,36 @@ class IncidentSeverityDeescalated(_IncidentSeverityChange):
 
     actorType: Literal["user", "serviceAccount", "plugin"]
     actorContext: ActorContext
+
+
+class _IncidentTypeChange(EventBase):
+    actorType: Literal["user", "serviceAccount", "plugin"]
+    actorContext: ActorContext
+    incident: IncidentSnapshot
+    typeChangedAt: datetime
+    application: ApplicationSnapshot
+    service: ServiceSnapshot
+    environment: EnvironmentSnapshot
+
+
+class IncidentTypeAssigned(_IncidentTypeChange):
+    """incident.type.assigned — an incident without a type got one. An incident created
+    with a type publishes only incident.created (the type is in its snapshot)."""
+
+    newType: IncidentTypeRef
+
+
+class IncidentTypeChanged(_IncidentTypeChange):
+    """incident.type.changed — the incident's type was replaced by another."""
+
+    previousType: IncidentTypeRef
+    newType: IncidentTypeRef
+
+
+class IncidentTypeCleared(_IncidentTypeChange):
+    """incident.type.cleared — the incident's type was removed."""
+
+    previousType: IncidentTypeRef
 
 
 class IncidentRoleAssigned(EventBase):
@@ -215,6 +251,19 @@ class IncidentActionItemUpdated(EventBase):
     previousAssignedTo: Optional[UserRef] = None
     previousDueDate: Optional[datetime] = None
     updatedAt: datetime
+    application: ApplicationSnapshot
+    service: ServiceSnapshot
+    environment: EnvironmentSnapshot
+
+
+class IncidentDeleted(EventBase):
+    """incident.deleted — an incident was deleted, with its roles, participants, timeline,
+    notes, action items and postmortem. Nothing else is published for them."""
+
+    actorType: Literal["user", "serviceAccount"]
+    actorContext: ActorContext
+    incident: IncidentSnapshot
+    deletedAt: datetime
     application: ApplicationSnapshot
     service: ServiceSnapshot
     environment: EnvironmentSnapshot

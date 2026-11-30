@@ -28,13 +28,15 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict
 
 from .routing_keys import RoutingKeys
-from .alert import AlertActionUpdate, AlertAssigneeModify, AlertCommandAcknowledge, AlertCommandAddNote, AlertCommandClose, AlertCommandCreate, AlertCommandReassign, AlertNoteAdd, AlertRequestProcess, AlertStateAcknowledge, AlertStateClose, AlertStateOpen
+from .audit.identity_provider import AuditIdentityProviderCreate, AuditIdentityProviderModify
+from .alert import AlertActionUpdate, AlertAssigneeModify, AlertCommandAcknowledge, AlertCommandAddNote, AlertCommandClose, AlertCommandCreate, AlertCommandReassign, AlertNoteAdd, AlertRequestProcess, AlertRequestReceive, AlertStateAcknowledge, AlertStateClose, AlertStateOpen, AlertDeleted
 from .application import ApplicationStateAlertLevelDecreased, ApplicationStateAlertLevelIncreased, ApplicationStateAlerted, ApplicationStateRecovered
-from .audit import AuditApplicationCreate, AuditApplicationDelete, AuditApplicationModify, AuditConnectionCreate, AuditConnectionDelete, AuditConnectionModify, AuditConnectionTemplateCreate, AuditConnectionTemplateDelete, AuditConnectionTemplateModify, AuditEnvironmentCreate, AuditEnvironmentDelete, AuditEnvironmentModify, AuditEscalationCreate, AuditEscalationDelete, AuditEscalationModify, AuditEscalationOverrideCreate, AuditEscalationOverrideDelete, AuditEscalationOverrideModify, AuditGroupCreate, AuditGroupDelete, AuditGroupMembersModify, AuditGroupModify, AuditIncidentRuleCreate, AuditIncidentRuleDelete, AuditIncidentRuleModify, AuditOnCallRotationCreate, AuditOnCallRotationDelete, AuditOnCallRotationOverrideCreate, AuditOnCallRotationOverrideDelete, AuditRoleCreate, AuditRoleDelete, AuditRoleModify, AuditServiceAccountCreate, AuditServiceAccountDelete, AuditServiceAclModify, AuditServiceCreate, AuditServiceDelete, AuditServiceModify, AuditSilenceRuleCreate, AuditSilenceRuleDelete, AuditSilenceRuleModify, AuditUserCreate, AuditUserDelete, AuditUserModify, AuditPluginInstall, AuditPluginUninstall, AuditPluginEnable, AuditPluginDisable, AuditPluginUpdate, AuditPluginConfigModify, AuditPluginRuleCreate, AuditPluginRuleModify, AuditPluginRuleDelete
-from .incident import IncidentActionItemCreated, IncidentActionItemDone, IncidentActionItemUpdated, IncidentCommandAddActionItem, IncidentCommandAddComment, IncidentCommandAddParticipant, IncidentCommandAssignRole, IncidentCommandChangeSeverity, IncidentCommandChangeState, IncidentCommandCompleteActionItem, IncidentCommandCreate, IncidentCommandUpdate, IncidentCommandUpdateActionItem, IncidentCommentAdded, IncidentCreated, IncidentParticipantAdded, IncidentRoleAssigned, IncidentSeverityDeescalated, IncidentSeverityEscalated, IncidentStateAcknowledged, IncidentStateClosed, IncidentStateConfirmed, IncidentStateInvestigating, IncidentStateReopened, IncidentStateResolved, IncidentUpdated
+from .audit import AuditIntegrationCreate, AuditIntegrationModify, AuditIntegrationDelete, AuditPluginDefaultRulesModify, AuditApplicationCreate, AuditApplicationDelete, AuditApplicationModify, AuditConnectionCreate, AuditConnectionDelete, AuditConnectionModify, AuditConnectionTemplateCreate, AuditConnectionTemplateDelete, AuditConnectionTemplateModify, AuditEnvironmentCreate, AuditEnvironmentDelete, AuditEnvironmentModify, AuditEscalationCreate, AuditEscalationDelete, AuditEscalationModify, AuditEscalationOverrideCreate, AuditEscalationOverrideDelete, AuditEscalationOverrideModify, AuditGroupCreate, AuditGroupDelete, AuditGroupMembersModify, AuditGroupModify, AuditIncidentRuleCreate, AuditIncidentRuleDelete, AuditIncidentRuleModify, AuditIncidentRuleReorder, AuditOnCallRotationCreate, AuditOnCallRotationDelete, AuditOnCallRotationOverrideCreate, AuditOnCallRotationOverrideDelete, AuditRoleCreate, AuditRoleDelete, AuditRoleModify, AuditServiceAccountCreate, AuditServiceAccountDelete, AuditServiceAclModify, AuditServiceCreate, AuditServiceDelete, AuditServiceModify, AuditSilenceRuleCreate, AuditSilenceRuleDelete, AuditSilenceRuleModify, AuditSilenceRuleReorder, AuditUserCreate, AuditUserDelete, AuditUserModify, AuditOrganizationOwnerChange, AuditPluginInstall, AuditPluginUninstall, AuditIntegrationEnable, AuditIntegrationDisable, AuditPluginUpdate, AuditIntegrationConfigModify, AuditIntegrationRuleCreate, AuditIntegrationRuleModify, AuditIntegrationRuleDelete
+from .incident import IncidentActionItemCreated, IncidentActionItemDone, IncidentActionItemUpdated, IncidentCommandAddActionItem, IncidentCommandAddComment, IncidentCommandAddParticipant, IncidentCommandAssignRole, IncidentCommandChangeSeverity, IncidentCommandChangeState, IncidentCommandChangeType, IncidentCommandCompleteActionItem, IncidentCommandCreate, IncidentCommandCreateFromAlert, IncidentCommandUpdate, IncidentCommandUpdateActionItem, IncidentCommentAdded, IncidentCreated, IncidentParticipantAdded, IncidentRoleAssigned, IncidentSeverityDeescalated, IncidentSeverityEscalated, IncidentTypeAssigned, IncidentTypeChanged, IncidentTypeCleared, IncidentStateAcknowledged, IncidentStateClosed, IncidentStateConfirmed, IncidentStateInvestigating, IncidentStateReopened, IncidentStateResolved, IncidentUpdated, IncidentDeleted
 from .oncall import OncallCommandExtend, OncallCommandCheck, OnCallChanged
-from .postmortem import PostmortemCommandChangeState, PostmortemCommandCreateDraft, PostmortemDraftCreated, PostmortemDraftDeleted, PostmortemDraftUpdated, PostmortemStateApproved, PostmortemStateBackToDraft, PostmortemStateCompleted, PostmortemStateSubmitted
-from .user import UserPasswordResetInitiated, UserPasswordResetRequested
+from .maintenance import MaintenanceCommandGarbageCollect
+from .postmortem import PostmortemDraftCreated, PostmortemDraftDeleted, PostmortemDraftUpdated, PostmortemStateApproved, PostmortemStateBackToDraft, PostmortemStateCompleted, PostmortemStateSubmitted
+from .user import UserPasswordResetInitiated, UserPasswordResetRequested, UserPasswordSetupRequested
 from .security import SecurityLoginSuccess, SecurityLoginFailed, SecurityPasswordChange, SecurityPasswordReset, SecurityOwnPasswordReset, SecurityServiceAccountTokenRotated
 
 
@@ -50,6 +52,7 @@ class EventCategory(str, Enum):
     POSTMORTEM = "postmortem"
     ON_CALL = "on_call"
     SCHEDULER = "scheduler"
+    MAINTENANCE = "maintenance"
     USER_MANAGEMENT = "user_management"
     AUDIT = "audit"
     SECURITY = "security"
@@ -109,6 +112,10 @@ CATEGORY_REGISTRY: dict[EventCategory, EventCategoryMetadata] = {
         category=EventCategory.SCHEDULER,
         display_name="Scheduler (internal)",
     ),
+    EventCategory.MAINTENANCE: EventCategoryMetadata(
+        category=EventCategory.MAINTENANCE,
+        display_name="Maintenance (internal)",
+    ),
     EventCategory.USER_MANAGEMENT: EventCategoryMetadata(
         category=EventCategory.USER_MANAGEMENT,
         display_name="User accounts",
@@ -128,6 +135,11 @@ CATEGORY_REGISTRY: dict[EventCategory, EventCategoryMetadata] = {
 
 
 EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
+    RoutingKeys.AUDIT_INTEGRATION_CREATE: EventMetadata(routing_key=RoutingKeys.AUDIT_INTEGRATION_CREATE, payload_model=AuditIntegrationCreate, category=EventCategory.AUDIT, display_name="Integration created", description="Integration created.", plugin_subscribable=True, plugin_publishable=False),
+    RoutingKeys.AUDIT_INTEGRATION_MODIFY: EventMetadata(routing_key=RoutingKeys.AUDIT_INTEGRATION_MODIFY, payload_model=AuditIntegrationModify, category=EventCategory.AUDIT, display_name="Integration modified", description="Integration modified.", plugin_subscribable=True, plugin_publishable=False),
+    RoutingKeys.AUDIT_INTEGRATION_DELETE: EventMetadata(routing_key=RoutingKeys.AUDIT_INTEGRATION_DELETE, payload_model=AuditIntegrationDelete, category=EventCategory.AUDIT, display_name="Integration deleted", description="Integration deleted.", plugin_subscribable=True, plugin_publishable=False),
+    RoutingKeys.AUDIT_PLUGIN_DEFAULT_RULES_MODIFY: EventMetadata(routing_key=RoutingKeys.AUDIT_PLUGIN_DEFAULT_RULES_MODIFY, payload_model=AuditPluginDefaultRulesModify, category=EventCategory.AUDIT, display_name="Plugin default rules assigned", description="Plugin default rules assigned.", plugin_subscribable=True, plugin_publishable=False),
+
 
     # ── Alert: commands ──────────────────────────────────────────────────────
     RoutingKeys.ALERT_COMMAND_CREATE: EventMetadata(
@@ -174,6 +186,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         description="Command to reassign an alert to a different user.",
         plugin_subscribable=False,
         plugin_publishable=True,
+    ),
+    RoutingKeys.ALERT_REQUEST_RECEIVE: EventMetadata(
+        routing_key=RoutingKeys.ALERT_REQUEST_RECEIVE,
+        payload_model=AlertRequestReceive,
+        category=EventCategory.ALERT,
+        display_name="Receive incoming alert",
+        description="Internal: a webhook delivered to a connection, published by alert_listener for connection_management.",
+        plugin_subscribable=False,
+        plugin_publishable=False,
     ),
     RoutingKeys.ALERT_REQUEST_PROCESS: EventMetadata(
         routing_key=RoutingKeys.ALERT_REQUEST_PROCESS,
@@ -237,6 +258,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         category=EventCategory.ALERT,
         display_name="Note added to alert",
         description="Published when a note is added to an alert.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
+    RoutingKeys.ALERT_DELETED: EventMetadata(
+        routing_key=RoutingKeys.ALERT_DELETED,
+        payload_model=AlertDeleted,
+        category=EventCategory.ALERT,
+        display_name="Alert deleted",
+        description="Published when an alert is deleted, with its whole chain of versions and notes.",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
@@ -329,6 +359,21 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_publishable=False,
     ),
 
+    # ── Maintenance: commands ────────────────────────────────────────────────
+    RoutingKeys.MAINTENANCE_COMMAND_GARBAGE_COLLECT: EventMetadata(
+        routing_key=RoutingKeys.MAINTENANCE_COMMAND_GARBAGE_COLLECT,
+        payload_model=MaintenanceCommandGarbageCollect,
+        category=EventCategory.MAINTENANCE,
+        display_name="Garbage collection run",
+        description=(
+            "Published by scheduler on the shared garbage-collection schedule; every "
+            "service that owns data purges what is older than its configured retention. "
+            "Internal; not exposed to plugins."
+        ),
+        plugin_subscribable=False,
+        plugin_publishable=False,
+    ),
+
     # ── Incident: commands ───────────────────────────────────────────────────
     RoutingKeys.INCIDENT_COMMAND_CREATE: EventMetadata(
         routing_key=RoutingKeys.INCIDENT_COMMAND_CREATE,
@@ -336,6 +381,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         category=EventCategory.INCIDENT,
         display_name="Create incident",
         description="Command to create a new incident.",
+        plugin_subscribable=False,
+        plugin_publishable=True,
+    ),
+    RoutingKeys.INCIDENT_COMMAND_CREATE_FROM_ALERT: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_COMMAND_CREATE_FROM_ALERT,
+        payload_model=IncidentCommandCreateFromAlert,
+        category=EventCategory.INCIDENT,
+        display_name="Create incident from alert",
+        description="Command to create an incident from an open alert (app, env and roles taken from the alert).",
         plugin_subscribable=False,
         plugin_publishable=True,
     ),
@@ -354,6 +408,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         category=EventCategory.INCIDENT,
         display_name="Change incident severity",
         description="Command to change an incident's severity level.",
+        plugin_subscribable=False,
+        plugin_publishable=True,
+    ),
+    RoutingKeys.INCIDENT_COMMAND_CHANGE_TYPE: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_COMMAND_CHANGE_TYPE,
+        payload_model=IncidentCommandChangeType,
+        category=EventCategory.INCIDENT,
+        display_name="Change incident type",
+        description="Command to set, change or clear an incident's type.",
         plugin_subscribable=False,
         plugin_publishable=True,
     ),
@@ -512,6 +575,33 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
+    RoutingKeys.INCIDENT_TYPE_ASSIGNED: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_TYPE_ASSIGNED,
+        payload_model=IncidentTypeAssigned,
+        category=EventCategory.INCIDENT,
+        display_name="Incident type assigned",
+        description="Published when an incident without a type gets one.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
+    RoutingKeys.INCIDENT_TYPE_CHANGED: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_TYPE_CHANGED,
+        payload_model=IncidentTypeChanged,
+        category=EventCategory.INCIDENT,
+        display_name="Incident type changed",
+        description="Published when an incident's type is replaced by another.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
+    RoutingKeys.INCIDENT_TYPE_CLEARED: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_TYPE_CLEARED,
+        payload_model=IncidentTypeCleared,
+        category=EventCategory.INCIDENT,
+        display_name="Incident type cleared",
+        description="Published when an incident's type is removed.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
     RoutingKeys.INCIDENT_ROLE_ASSIGNED: EventMetadata(
         routing_key=RoutingKeys.INCIDENT_ROLE_ASSIGNED,
         payload_model=IncidentRoleAssigned,
@@ -566,25 +656,14 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-
-    # ── Postmortem: commands ─────────────────────────────────────────────────
-    RoutingKeys.POSTMORTEM_COMMAND_CREATE_DRAFT: EventMetadata(
-        routing_key=RoutingKeys.POSTMORTEM_COMMAND_CREATE_DRAFT,
-        payload_model=PostmortemCommandCreateDraft,
-        category=EventCategory.POSTMORTEM,
-        display_name="Create postmortem draft",
-        description="Command to create a postmortem draft for an incident.",
-        plugin_subscribable=False,
-        plugin_publishable=True,
-    ),
-    RoutingKeys.POSTMORTEM_COMMAND_CHANGE_STATE: EventMetadata(
-        routing_key=RoutingKeys.POSTMORTEM_COMMAND_CHANGE_STATE,
-        payload_model=PostmortemCommandChangeState,
-        category=EventCategory.POSTMORTEM,
-        display_name="Change postmortem state",
-        description="Command to transition a postmortem to a new state.",
-        plugin_subscribable=False,
-        plugin_publishable=True,
+    RoutingKeys.INCIDENT_DELETED: EventMetadata(
+        routing_key=RoutingKeys.INCIDENT_DELETED,
+        payload_model=IncidentDeleted,
+        category=EventCategory.INCIDENT,
+        display_name="Incident deleted",
+        description="Published when an incident is deleted, with its roles, participants, timeline, notes, action items and postmortem.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
     ),
 
     # ── Postmortem: events ───────────────────────────────────────────────────
@@ -677,8 +756,38 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
+    RoutingKeys.USER_PASSWORD_SETUP_REQUESTED: EventMetadata(
+        routing_key=RoutingKeys.USER_PASSWORD_SETUP_REQUESTED,
+        payload_model=UserPasswordSetupRequested,
+        category=EventCategory.USER_MANAGEMENT,
+        display_name="Password setup link for a new user",
+        description=(
+            "Published when a user is created. Carries an encrypted link, valid for "
+            "one day, for the new user to set their password."
+        ),
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
 
     # ── Audit: user_management ───────────────────────────────────────────────
+    RoutingKeys.AUDIT_IDENTITY_PROVIDER_CREATE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_IDENTITY_PROVIDER_CREATE,
+        payload_model=AuditIdentityProviderCreate,
+        category=EventCategory.AUDIT,
+        display_name="Identity provider configured",
+        description="The installation's OIDC provider was configured. Secrets are excluded.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
+    RoutingKeys.AUDIT_IDENTITY_PROVIDER_MODIFY: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_IDENTITY_PROVIDER_MODIFY,
+        payload_model=AuditIdentityProviderModify,
+        category=EventCategory.AUDIT,
+        display_name="Identity provider settings modified",
+        description="OIDC settings or enabled status changed. Secrets are excluded.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
     RoutingKeys.AUDIT_USER_CREATE: EventMetadata(
         routing_key=RoutingKeys.AUDIT_USER_CREATE,
         payload_model=AuditUserCreate,
@@ -703,6 +812,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         category=EventCategory.AUDIT,
         display_name="User deleted",
         description="Published when a user account is deleted.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
+    RoutingKeys.AUDIT_ORGANIZATION_OWNER_CHANGE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_ORGANIZATION_OWNER_CHANGE,
+        payload_model=AuditOrganizationOwnerChange,
+        category=EventCategory.AUDIT,
+        display_name="Organization owner changed",
+        description="Published when the organization's owner hands ownership over to another user.",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
@@ -897,6 +1015,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
+    RoutingKeys.AUDIT_SILENCE_RULE_REORDER: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_SILENCE_RULE_REORDER,
+        payload_model=AuditSilenceRuleReorder,
+        category=EventCategory.AUDIT,
+        display_name="Silence rules reordered",
+        description="Published when the order of the silence rules of a scope changes.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
     RoutingKeys.AUDIT_ESCALATION_CREATE: EventMetadata(
         routing_key=RoutingKeys.AUDIT_ESCALATION_CREATE,
         payload_model=AuditEscalationCreate,
@@ -1025,6 +1152,15 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
+    RoutingKeys.AUDIT_INCIDENT_RULE_REORDER: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INCIDENT_RULE_REORDER,
+        payload_model=AuditIncidentRuleReorder,
+        category=EventCategory.AUDIT,
+        display_name="Incident rules reordered",
+        description="Published when the order of the incident rules of a scope changes.",
+        plugin_subscribable=True,
+        plugin_publishable=False,
+    ),
 
     # ── Audit: connection_management ─────────────────────────────────────────
     RoutingKeys.AUDIT_CONNECTION_CREATE: EventMetadata(
@@ -1103,20 +1239,20 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_ENABLE: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_ENABLE,
-        payload_model=AuditPluginEnable,
+    RoutingKeys.AUDIT_INTEGRATION_ENABLE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_ENABLE,
+        payload_model=AuditIntegrationEnable,
         category=EventCategory.AUDIT,
-        display_name="Plugin enabled",
+        display_name="Integration enabled",
         description="Published when a plugin is enabled.",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_DISABLE: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_DISABLE,
-        payload_model=AuditPluginDisable,
+    RoutingKeys.AUDIT_INTEGRATION_DISABLE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_DISABLE,
+        payload_model=AuditIntegrationDisable,
         category=EventCategory.AUDIT,
-        display_name="Plugin disabled",
+        display_name="Integration disabled",
         description="Published when a plugin is disabled.",
         plugin_subscribable=True,
         plugin_publishable=False,
@@ -1130,36 +1266,36 @@ EVENT_REGISTRY: dict[RoutingKeys, EventMetadata] = {
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_CONFIG_MODIFY: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_CONFIG_MODIFY,
-        payload_model=AuditPluginConfigModify,
+    RoutingKeys.AUDIT_INTEGRATION_CONFIG_MODIFY: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_CONFIG_MODIFY,
+        payload_model=AuditIntegrationConfigModify,
         category=EventCategory.AUDIT,
-        display_name="Plugin config modified",
+        display_name="Integration config modified",
         description="Published when a plugin's config is changed at any scope (secrets redacted).",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_RULE_CREATE: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_RULE_CREATE,
-        payload_model=AuditPluginRuleCreate,
+    RoutingKeys.AUDIT_INTEGRATION_RULE_CREATE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_RULE_CREATE,
+        payload_model=AuditIntegrationRuleCreate,
         category=EventCategory.AUDIT,
         display_name="Event rule created",
         description="Published when a user-configured plugin event-reaction rule is created.",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_RULE_MODIFY: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_RULE_MODIFY,
-        payload_model=AuditPluginRuleModify,
+    RoutingKeys.AUDIT_INTEGRATION_RULE_MODIFY: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_RULE_MODIFY,
+        payload_model=AuditIntegrationRuleModify,
         category=EventCategory.AUDIT,
         display_name="Event rule modified",
         description="Published when a user-configured plugin event-reaction rule is modified.",
         plugin_subscribable=True,
         plugin_publishable=False,
     ),
-    RoutingKeys.AUDIT_PLUGIN_RULE_DELETE: EventMetadata(
-        routing_key=RoutingKeys.AUDIT_PLUGIN_RULE_DELETE,
-        payload_model=AuditPluginRuleDelete,
+    RoutingKeys.AUDIT_INTEGRATION_RULE_DELETE: EventMetadata(
+        routing_key=RoutingKeys.AUDIT_INTEGRATION_RULE_DELETE,
+        payload_model=AuditIntegrationRuleDelete,
         category=EventCategory.AUDIT,
         display_name="Event rule deleted",
         description="Published when a user-configured plugin event-reaction rule is deleted.",

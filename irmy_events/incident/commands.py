@@ -1,7 +1,17 @@
 from datetime import datetime
 from typing import Literal, Optional
-from pydantic import BaseModel, TypeAdapter, field_validator
+from pydantic import BaseModel, TypeAdapter, field_validator, model_validator
 from ..shared.actors import EventBase, PluginActorContext
+from ..shared.fields import (
+    ActionItemDescription,
+    ActionItemSummary,
+    IncidentCloseReason,
+    IncidentDescription,
+    IncidentDescriptionRequired,
+    IncidentNoteText,
+    IncidentRoleLabel,
+    IncidentTitle,
+)
 
 _DATETIME = TypeAdapter(datetime)
 
@@ -9,11 +19,12 @@ _DATETIME = TypeAdapter(datetime)
 class IncidentCreateInput(BaseModel):
     applicationId: str
     environmentId: str
-    title: str
-    description: str
+    title: IncidentTitle
+    description: IncidentDescriptionRequired
     severity: Literal["critical", "high", "medium", "low"]
-    incidentRoles: dict[str, str] = {}
+    incidentRoles: dict[IncidentRoleLabel, str] = {}
     participants: list[str] = []
+    typeId: Optional[str] = None  # incident type; null = no type
 
 
 class IncidentCommandCreate(EventBase):
@@ -24,14 +35,35 @@ class IncidentCommandCreate(EventBase):
     incident: IncidentCreateInput
 
 
+class IncidentCommandCreateFromAlert(EventBase):
+    """incident.command.createFromAlert — plugin creates an incident from an open alert.
+
+    `alertId` is the alert chain (parent alert) id — the only alert id the
+    platform publishes. The incident's application and environment are taken
+    from the alert and cannot be overridden. `title` / `description` default to
+    the alert's subject / description. The platform assigns the app+env (falling
+    back to the service) tech and product owners as roles and adds the current
+    on-call plus `initiatorUserId` (the IRMy user who triggered the action in the
+    plugin) as participants."""
+
+    actorType: Literal["plugin"]
+    actorContext: PluginActorContext
+    alertId: str
+    severity: Literal["critical", "high", "medium", "low"]
+    title: Optional[IncidentTitle] = None
+    description: Optional[IncidentDescription] = None
+    initiatorUserId: Optional[str] = None
+    typeId: Optional[str] = None  # incident type; null = no type
+
+
 class IncidentCommandUpdate(EventBase):
     """incident.command.update — plugin updates incident title and/or description."""
 
     actorType: Literal["plugin"]
     actorContext: PluginActorContext
     incidentId: str
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: Optional[IncidentTitle] = None
+    description: Optional[IncidentDescriptionRequired] = None
 
 
 class IncidentCommandChangeSeverity(EventBase):
@@ -43,14 +75,36 @@ class IncidentCommandChangeSeverity(EventBase):
     newSeverity: Literal["critical", "high", "medium", "low"]
 
 
-class IncidentCommandChangeState(EventBase):
-    """incident.command.changeState — plugin transitions incident state.
-    Plugins may only transition to acknowledged, investigating, or confirmed."""
+class IncidentCommandChangeType(EventBase):
+    """incident.command.changeType — plugin sets, changes or (typeId null) clears the
+    incident type."""
 
     actorType: Literal["plugin"]
     actorContext: PluginActorContext
     incidentId: str
-    newState: Literal["acknowledged", "investigating", "confirmed"]
+    typeId: Optional[str] = None
+
+
+class IncidentCommandChangeState(EventBase):
+    """incident.command.changeState — plugin transitions incident state.
+
+    Plugins drive every manual transition a user can: acknowledged,
+    investigating, confirmed, resolved, confirmed again from resolved (reopen)
+    and closed. `closed` is a manual close from `investigating` only (false
+    positive / duplicate) and requires `closeReason`; a resolved incident is
+    closed by the platform itself when its postmortem is completed."""
+
+    actorType: Literal["plugin"]
+    actorContext: PluginActorContext
+    incidentId: str
+    newState: Literal["acknowledged", "investigating", "confirmed", "resolved", "closed"]
+    closeReason: Optional[IncidentCloseReason] = None
+
+    @model_validator(mode="after")
+    def _close_reason_required(self):
+        if self.newState == "closed" and not (self.closeReason and self.closeReason.strip()):
+            raise ValueError("closeReason is required when newState is \"closed\"")
+        return self
 
 
 class IncidentCommandAssignRole(EventBase):
@@ -59,7 +113,7 @@ class IncidentCommandAssignRole(EventBase):
     actorType: Literal["plugin"]
     actorContext: PluginActorContext
     incidentId: str
-    roleLabel: str
+    roleLabel: IncidentRoleLabel
     userId: str
 
 
@@ -74,7 +128,7 @@ class IncidentCommandAddParticipant(EventBase):
 
 class IncidentNoteInput(BaseModel):
     type: Literal["update", "note", "actionTaken"]
-    content: str
+    content: IncidentNoteText
 
 
 class IncidentCommandAddComment(EventBase):
@@ -87,8 +141,8 @@ class IncidentCommandAddComment(EventBase):
 
 
 class ActionItemInput(BaseModel):
-    summary: str
-    description: Optional[str] = None
+    summary: ActionItemSummary
+    description: Optional[ActionItemDescription] = None
     assignedTo: Optional[str] = None
     dueDate: Optional[datetime] = None
 
@@ -125,8 +179,8 @@ class IncidentCommandUpdateActionItem(EventBase):
     actorContext: PluginActorContext
     incidentId: str
     actionItemId: str
-    summary: Optional[str] = None
-    description: Optional[str] = None
+    summary: Optional[ActionItemSummary] = None
+    description: Optional[ActionItemDescription] = None
     assignedTo: Optional[str] = None
     dueDate: Optional[str] = None
 

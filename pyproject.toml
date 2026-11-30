@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "irmy-events"
-version = "1.0.1"
+version = "1.0.0"
 description = "Pydantic models, routing keys and registry for IRMy RabbitMQ events"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Vitalii Bendyna", email = "info@irmy.tech" }]
+authors = [{ name = "Bendyna V. S.R.L.", email = "info@irmy.tech" }]
 keywords = ["irmy", "events", "rabbitmq", "pydantic", "schema"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -24,6 +24,13 @@ classifiers = [
 dependencies = [
     "pydantic>=2.13.5,<3",
 ]
+
+[project.urls]
+Homepage = "https://irmy.tech"
+Documentation = "https://irmy.tech/docs/"
+Source = "https://github.com/IRMy-tech/irmy-events"
+Issues = "https://github.com/IRMy-tech/irmy-events/issues"
+Changelog = "https://github.com/IRMy-tech/irmy-events/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = [

@@ -10,6 +10,7 @@ class RoutingKeys(str, Enum):
     ALERT_COMMAND_CLOSE = "alert.command.close"
     ALERT_COMMAND_ADD_NOTE = "alert.command.addNote"
     ALERT_COMMAND_REASSIGN = "alert.command.reassign"
+    ALERT_REQUEST_RECEIVE = "alert.request.receive"
     ALERT_REQUEST_PROCESS = "alert.request.process"
 
     # ------------------------------------------------------------------
@@ -21,6 +22,7 @@ class RoutingKeys(str, Enum):
     ALERT_ACTION_UPDATE = "alert.action.update"
     ALERT_ASSIGNEE_MODIFY = "alert.assignee.modify"
     ALERT_NOTE_ADD = "alert.note.add"
+    ALERT_DELETED = "alert.deleted"
 
     # ------------------------------------------------------------------
     # Application state events — outgoing from application_management
@@ -47,11 +49,19 @@ class RoutingKeys(str, Enum):
     SCHEDULER_REQUEST = "scheduler.request"
 
     # ------------------------------------------------------------------
+    # Maintenance commands — published by scheduler, consumed by the services
+    # that own the data (application_management, incident_management, audit-log)
+    # ------------------------------------------------------------------
+    MAINTENANCE_COMMAND_GARBAGE_COLLECT = "maintenance.command.garbageCollect"
+
+    # ------------------------------------------------------------------
     # Incident commands — incoming to incident_management (from plugins)
     # ------------------------------------------------------------------
     INCIDENT_COMMAND_CREATE = "incident.command.create"
+    INCIDENT_COMMAND_CREATE_FROM_ALERT = "incident.command.createFromAlert"
     INCIDENT_COMMAND_UPDATE = "incident.command.update"
     INCIDENT_COMMAND_CHANGE_SEVERITY = "incident.command.changeSeverity"
+    INCIDENT_COMMAND_CHANGE_TYPE = "incident.command.changeType"
     INCIDENT_COMMAND_CHANGE_STATE = "incident.command.changeState"
     INCIDENT_COMMAND_ASSIGN_ROLE = "incident.command.assignRole"
     INCIDENT_COMMAND_ADD_PARTICIPANT = "incident.command.addParticipant"
@@ -59,12 +69,6 @@ class RoutingKeys(str, Enum):
     INCIDENT_COMMAND_ADD_ACTION_ITEM = "incident.command.addActionItem"
     INCIDENT_COMMAND_COMPLETE_ACTION_ITEM = "incident.command.completeActionItem"
     INCIDENT_COMMAND_UPDATE_ACTION_ITEM = "incident.command.updateActionItem"
-
-    # ------------------------------------------------------------------
-    # Postmortem commands — incoming to incident_management (from plugins)
-    # ------------------------------------------------------------------
-    POSTMORTEM_COMMAND_CREATE_DRAFT = "postmortem.command.createDraft"
-    POSTMORTEM_COMMAND_CHANGE_STATE = "postmortem.command.changeState"
 
     # ------------------------------------------------------------------
     # Incident events — outgoing from incident_management
@@ -79,12 +83,16 @@ class RoutingKeys(str, Enum):
     INCIDENT_STATE_REOPENED = "incident.state.reopened"
     INCIDENT_SEVERITY_ESCALATED = "incident.severity.escalated"
     INCIDENT_SEVERITY_DEESCALATED = "incident.severity.deescalated"
+    INCIDENT_TYPE_ASSIGNED = "incident.type.assigned"
+    INCIDENT_TYPE_CHANGED = "incident.type.changed"
+    INCIDENT_TYPE_CLEARED = "incident.type.cleared"
     INCIDENT_ROLE_ASSIGNED = "incident.roleAssigned"
     INCIDENT_PARTICIPANT_ADDED = "incident.participantAdded"
     INCIDENT_COMMENT_ADDED = "incident.commentAdded"
     INCIDENT_ACTION_ITEM_CREATED = "incident.actionItemCreated"
     INCIDENT_ACTION_ITEM_DONE = "incident.actionItemDone"
     INCIDENT_ACTION_ITEM_UPDATED = "incident.actionItemUpdated"
+    INCIDENT_DELETED = "incident.deleted"
 
     # ------------------------------------------------------------------
     # Postmortem events — outgoing from incident_management
@@ -102,13 +110,17 @@ class RoutingKeys(str, Enum):
     # ------------------------------------------------------------------
     USER_PASSWORD_RESET_REQUESTED = "user.password.resetRequested"
     USER_PASSWORD_RESET_INITIATED = "user.password.resetInitiated"
+    USER_PASSWORD_SETUP_REQUESTED = "user.password.setupRequested"
 
     # ------------------------------------------------------------------
     # Audit events — user_management
     # ------------------------------------------------------------------
     AUDIT_USER_CREATE = "audit.user.create"
+    AUDIT_IDENTITY_PROVIDER_CREATE = "audit.identityProvider.create"
+    AUDIT_IDENTITY_PROVIDER_MODIFY = "audit.identityProvider.modify"
     AUDIT_USER_MODIFY = "audit.user.modify"
     AUDIT_USER_DELETE = "audit.user.delete"
+    AUDIT_ORGANIZATION_OWNER_CHANGE = "audit.organization.ownerChange"
     AUDIT_SERVICE_ACCOUNT_CREATE = "audit.serviceAccount.create"
     AUDIT_SERVICE_ACCOUNT_DELETE = "audit.serviceAccount.delete"
     AUDIT_ROLE_CREATE = "audit.role.create"
@@ -134,6 +146,7 @@ class RoutingKeys(str, Enum):
     AUDIT_SILENCE_RULE_CREATE = "audit.silenceRule.create"
     AUDIT_SILENCE_RULE_MODIFY = "audit.silenceRule.modify"
     AUDIT_SILENCE_RULE_DELETE = "audit.silenceRule.delete"
+    AUDIT_SILENCE_RULE_REORDER = "audit.silenceRule.reorder"
     AUDIT_ESCALATION_CREATE = "audit.escalation.create"
     AUDIT_ESCALATION_MODIFY = "audit.escalation.modify"
     AUDIT_ESCALATION_DELETE = "audit.escalation.delete"
@@ -152,6 +165,7 @@ class RoutingKeys(str, Enum):
     AUDIT_INCIDENT_RULE_CREATE = "audit.incidentRule.create"
     AUDIT_INCIDENT_RULE_MODIFY = "audit.incidentRule.modify"
     AUDIT_INCIDENT_RULE_DELETE = "audit.incidentRule.delete"
+    AUDIT_INCIDENT_RULE_REORDER = "audit.incidentRule.reorder"
 
     # ------------------------------------------------------------------
     # Audit events — connection_management
@@ -168,13 +182,17 @@ class RoutingKeys(str, Enum):
     # ------------------------------------------------------------------
     AUDIT_PLUGIN_INSTALL = "audit.plugin.install"
     AUDIT_PLUGIN_UNINSTALL = "audit.plugin.uninstall"
-    AUDIT_PLUGIN_ENABLE = "audit.plugin.enable"
-    AUDIT_PLUGIN_DISABLE = "audit.plugin.disable"
+    AUDIT_INTEGRATION_CREATE = "audit.integration.create"
+    AUDIT_INTEGRATION_MODIFY = "audit.integration.modify"
+    AUDIT_INTEGRATION_DELETE = "audit.integration.delete"
+    AUDIT_PLUGIN_DEFAULT_RULES_MODIFY = "audit.plugin.defaultRulesModify"
+    AUDIT_INTEGRATION_ENABLE = "audit.integration.enable"
+    AUDIT_INTEGRATION_DISABLE = "audit.integration.disable"
     AUDIT_PLUGIN_UPDATE = "audit.plugin.update"
-    AUDIT_PLUGIN_CONFIG_MODIFY = "audit.pluginConfig.modify"
-    AUDIT_PLUGIN_RULE_CREATE = "audit.pluginRule.create"
-    AUDIT_PLUGIN_RULE_MODIFY = "audit.pluginRule.modify"
-    AUDIT_PLUGIN_RULE_DELETE = "audit.pluginRule.delete"
+    AUDIT_INTEGRATION_CONFIG_MODIFY = "audit.integration.configModify"
+    AUDIT_INTEGRATION_RULE_CREATE = "audit.integrationRule.create"
+    AUDIT_INTEGRATION_RULE_MODIFY = "audit.integrationRule.modify"
+    AUDIT_INTEGRATION_RULE_DELETE = "audit.integrationRule.delete"
 
     # ------------------------------------------------------------------
     # Security events — outgoing from usermanagement

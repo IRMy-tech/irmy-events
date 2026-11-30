@@ -8,7 +8,6 @@ class OncallCommandExtend(EventBase):
     actorType: Literal["system"]
     actorContext: SystemActorContext
     oncallId: str
-    days: int
 
 
 class OncallCommandCheck(EventBase):

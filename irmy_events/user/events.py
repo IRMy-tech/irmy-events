@@ -41,3 +41,23 @@ class UserPasswordResetInitiated(EventBase):
     user: UserRef
     resetUrl: str
     occurredAt: datetime
+
+
+class UserPasswordSetupRequested(EventBase):
+    """user.password.setupRequested — a new user is to set their first password.
+
+    Published when an administrator (or a service account) creates a user. The
+    user is active at once; the link lets them choose a password. ``user`` is the
+    new user; the actor is whoever created them.
+
+    ``setupUrl`` is **encrypted** at the field level following the shared Data
+    Encryption Conventions (HKDF-SHA256 key + AES-256-GCM, base64(nonce ‖
+    ciphertext ‖ tag)); it decrypts to a deep link carrying userId and a token
+    valid for one day.
+    """
+
+    actorType: Literal["user", "serviceAccount"]
+    actorContext: ActorContext
+    user: UserRef
+    setupUrl: str
+    occurredAt: datetime

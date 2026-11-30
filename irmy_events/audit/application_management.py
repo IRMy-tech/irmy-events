@@ -1,4 +1,5 @@
 from typing import Literal, Optional
+from ..shared.refs import NamedRef
 from .base import AuditEventBase
 from .snapshots import (
     AuditApplicationSnapshot,
@@ -112,6 +113,21 @@ class AuditSilenceRuleDelete(AuditEventBase):
     environment: Optional[AuditEnvironmentSnapshot] = None
     before: AuditSilenceRuleSnapshot
     after: None
+
+
+class AuditSilenceRuleReorder(AuditEventBase):
+    """The order of the rules of one scope changed — one event per change, whether one rule
+    moved or the whole scope was reordered. `before` / `after` list every rule of the scope
+    in evaluation order; the rules themselves did not change (no audit.silenceRule.modify).
+    Scope as in AuditSilenceRuleCreate: given by which context envelopes are present."""
+
+    entity: Literal["silenceRule"]
+    action: Literal["reorder"]
+    service: Optional[AuditServiceSnapshot] = None
+    application: Optional[AuditApplicationSnapshot] = None
+    environment: Optional[AuditEnvironmentSnapshot] = None
+    before: list[NamedRef]
+    after: list[NamedRef]
 
 
 class AuditEscalationCreate(AuditEventBase):
